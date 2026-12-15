@@ -7,6 +7,7 @@ dependencies = [
     "fastapi>=0.115",
     "uvicorn[standard]>=0.30",
     "pydantic-settings>=2.4",
+    "qdrant-client>=1.12",
 ]
 
 [dependency-groups]
@@ -25,3 +26,5 @@ select = ["E", "F", "I", "UP", "B"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+filterwarnings = ["ignore:Payload indexes have no effect in the local Qdrant:UserWarning"]
+markers = ["integration: needs a real Qdrant server (skipped if unreachable)"]
