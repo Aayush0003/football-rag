@@ -1,0 +1,39 @@
+"""All settings come from environment variables (or a .env file), never from hardcoded values."""
+
+from functools import lru_cache
+from typing import Literal
+
+from pydantic import SecretStr
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+RetrievalMode = Literal["none", "bm25", "dense", "hybrid", "hybrid_rerank"]
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")
+
+    # Secrets: optional at startup so /health and tests work without them.
+    anthropic_api_key: SecretStr | None = None
+    qdrant_url: str = "http://localhost:6333"
+    qdrant_api_key: SecretStr | None = None
+
+    # Qdrant
+    qdrant_collection: str = "football_rules"
+
+    # Models
+    dense_model: str = "BAAI/bge-small-en-v1.5"
+    sparse_model: str = "Qdrant/bm25"
+    rerank_model: str = "Xenova/ms-marco-MiniLM-L-6-v2"
+    answer_model: str = "claude-sonnet-5-5"
+    cheap_model: str = "claude-haiku-5-5"
+
+    # Retrieval
+    retrieval_mode: RetrievalMode = "hybrid_rerank"
+    prefetch_k: int = 50  # candidates from each of dense and sparse
+    fused_k: int = 30  # kept after RRF fusion
+    final_k: int = 6  # kept after reranking, sent to the LLM
+
+
+@lru_cache
+def get_settings() -> Settings:
+    return Settings()
