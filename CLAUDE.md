@@ -16,7 +16,8 @@ The goal is a resume-quality project, so **measurable retrieval quality matters 
 - **Known trap:** LLMs already know a lot about soccer. A correct answer does not prove retrieval works. So:
   - every answer must cite retrieved chunks
   - the eval always includes a **"no retrieval" baseline** that the pipeline must beat
-  - prefer niche or recent data where retrieval clearly matters
+  - prefer niche or recent data where retrieval clearly matters (e.g. the "Law changes 2026/27" chapter, per-match stats)
+- **Expect small gains on a small corpus.** The Laws are only a few hundred chunks, so dense-only may already do well and hybrid may win by only a little in Phase 1. Report the real numbers either way. The bigger hybrid win is expected in Phase 2 (exact player names, accents, stats), so don't over-polish Phase 1.
 
 ---
 
@@ -66,7 +67,7 @@ Secrets (`ANTHROPIC_API_KEY`, `QDRANT_URL`, `QDRANT_API_KEY`, etc.) go in `.env`
 ```
 
 Design rules:
-- **Every chunk has a `source_type`** payload field from day one: `rules | match | player | team | tactics`. Also keep `source`, `title`, `section`, `url`, `license`, `chunk_id`.
+- **Every chunk has a `source_type`** payload field from day one: `rules | match | player | team | tactics`. Also keep `source`, `title`, `section`, `url`, `license`, `chunk_id`. Rules chunks also carry `chapter` (`laws | law_changes`, later `var`), `law` (number, if any) and `page`.
 - **Retrieval sits behind one interface** (`Retriever.search(query, filters) -> list[Hit]`), so new indexes and tools plug in without rewriting the pipeline.
 - Retrieval modes must be switchable by config for the eval: `none | bm25 | dense | hybrid | hybrid_rerank`.
 - Chunk by document structure (law, section, paragraph), not a fixed character count. Use a small overlap.
@@ -99,14 +100,17 @@ README.md              # architecture diagram, eval results table, demo link
 
 ### Phase 1: Rules assistant (MVP), about 3–4 weeks
 Goal: answer rules questions accurately, citing the exact Law.
-- [ ] Ingest the **IFAB Laws of the Game** PDF. Chunk by Law and section, with metadata like `Law 12 – Fouls and Misconduct`.
+- [x] Ingest the **IFAB Laws of the Game** PDF (2026/27, English, single pages; downloaded by `scripts/download_laws.py`, not committed). Extract Laws 1–17 by font/size structure.
+- [x] Chunk by Law and section, with metadata like `Law 12 – Fouls and Misconduct`. Also index the **"Law changes 2026/27"** chapter (`chapter = "law_changes"`), since it is where Claude's memory is most likely out of date. The VAR protocol chapter comes later.
 - [ ] Qdrant collection with named dense and sparse (BM25) vectors, plus a hybrid query with RRF.
 - [ ] Cross-encoder reranker.
 - [ ] `/ask` endpoint: answer + citations + retrieved chunks with scores. Refuse when evidence is weak.
-- [ ] Eval set v1: **50–75 rules questions** with expected Law and section, including tricky edge cases.
-- [ ] Eval comparing `none | bm25 | dense | hybrid | hybrid_rerank`, written to a results table.
+- [ ] Eval set v1: **50–75 rules questions** with expected Law and section, including tricky edge cases and **10–15 questions on the 2026/27 Law changes**. Questions are written or checked by hand (not generated from the chunks, which would inflate BM25 scores).
+- [ ] Eval comparing `none | bm25 | dense | hybrid | hybrid_rerank`, written to a results table with latency and cost per mode.
+- [ ] **GitHub Actions CI:** ruff + pytest + a small retrieval regression check that fails if Recall@k drops below the last committed result.
 - [ ] Frontend: question box, answer, expandable sources with scores.
-- [ ] Docker, deploy (Render + Netlify), README with diagram and results table.
+- [ ] Docker, deploy (Render + Netlify), README with diagram, results table and a **"Where it fails"** section (5–10 wrong answers and why).
+- [ ] Short public write-up (blog or LinkedIn post) of what was measured and learned.
 - **Done when:** a public demo works, the README shows the eval table, and the hybrid+rerank setup beats the baselines.
 - **Ship publicly before starting Phase 2.**
 
@@ -118,7 +122,8 @@ Goal: factual questions about players, teams and matches.
 - [ ] Name and alias handling ("Leo Messi" / "Lionel Messi" / "Messi"), including accent folding.
 - [ ] Eval set v2: +50 questions. Measure **routing accuracy** and **answer accuracy** separately.
 
-### Phase 3: Tactics explainer (stretch goal), 4+ weeks
+### Phase 3: Tactics explainer (optional), 4+ weeks
+Only start this if Phases 1 and 2 are finished well, with numbers. Two finished phases beat three half-finished ones.
 Goal: explain how and why a team played the way it did, grounded in data.
 - [ ] Compute metrics from event data: PPDA (pressing intensity), regains by zone, pass networks, average positions and implied formation.
 - [ ] Small tactics-concepts corpus (self-written or openly licensed): low block, gegenpressing, inverted full-back, and so on.
@@ -135,6 +140,8 @@ Goal: explain how and why a team played the way it did, grounded in data.
 - Answer metrics: **faithfulness** (claims supported by retrieved context), **answer correctness**, citation accuracy. Judge = Haiku with a fixed rubric prompt.
 - Always compare: `none` (LLM only), `bm25`, `dense`, `hybrid`, `hybrid_rerank`. Also report latency and cost per query.
 - Re-run the eval after every meaningful change and commit the results. A chart of scores across phases goes in the README.
+- Report results **by category** too (e.g. basic rules vs. 2026/27 changes), so the gap over the no-retrieval baseline is visible where it matters.
+- Keep a list of failed questions with a short reason for each; it feeds the README's "Where it fails" section.
 
 ---
 

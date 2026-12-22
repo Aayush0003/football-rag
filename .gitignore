@@ -11,7 +11,7 @@ __pycache__/
 .ruff_cache/
 
 # Data and model caches (rebuilt by scripts)
-backend/data/raw/
+backend/data/
 qdrant_storage/
 .fastembed_cache/
 *.duckdb

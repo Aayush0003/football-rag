@@ -4,6 +4,14 @@ A question-answering system about football (soccer) that uses **hybrid retrieval
 
 > Work in progress. Phase 1 is the IFAB Laws of the Game assistant.
 
+## Build the data
+
+```bash
+cd backend
+uv run python -m scripts.download_laws   # IFAB PDF → data/raw/ (not committed)
+uv run python -m scripts.build_chunks    # → data/processed/rules_chunks.jsonl
+```
+
 ## Run locally
 
 ```bash
@@ -25,7 +33,9 @@ uv run ruff check . && uv run ruff format --check .
 ## Status
 
 - [x] Project skeleton, config, `/health`
-- [ ] Qdrant, ingestion, hybrid retrieval, reranking
+- [x] Qdrant connection and collection (dense + BM25 vectors)
+- [x] Laws of the Game 2026/27 extraction and structure-based chunking (Laws 1–17 + Law changes chapter, 173 chunks)
+- [ ] Indexing, hybrid retrieval, reranking
 - [ ] `/ask` with citations
 - [ ] Evaluation: `none | bm25 | dense | hybrid | hybrid_rerank`
 - [ ] Frontend and deployment

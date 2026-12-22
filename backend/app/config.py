@@ -27,6 +27,10 @@ class Settings(BaseSettings):
     answer_model: str = "claude-sonnet-5-5"
     cheap_model: str = "claude-haiku-5-5"
 
+    # Chunking (by structure; these only cap the size)
+    chunk_max_chars: int = 1500  # ~350 tokens, well under the 512-token model limits
+    chunk_overlap_max_chars: int = 300  # repeat the last paragraph if it is this short
+
     # Retrieval
     retrieval_mode: RetrievalMode = "hybrid_rerank"
     prefetch_k: int = 50  # candidates from each of dense and sparse
