@@ -1,4 +1,4 @@
-"""Quick side-by-side of dense / bm25 / hybrid on a handful of questions.
+"""Quick side-by-side of dense / bm25 / hybrid / hybrid_rerank on a handful of questions.
 
 A sanity check while building, NOT the evaluation (that lives in eval/ with a hand-checked
 question set). For each question: rank of the first chunk from the expected Law (- = not in
@@ -13,7 +13,7 @@ import statistics
 from app.config import get_settings
 from app.retrieval.embeddings import FastEmbedder
 from app.retrieval.qdrant_store import get_client
-from app.retrieval.retriever import QdrantRetriever
+from app.retrieval.retriever import build_retriever
 
 # (question, expected law, kind) — kind hints which method should find it easily.
 QUESTIONS = [
@@ -32,7 +32,7 @@ QUESTIONS = [
     ("What is the circumference of the ball?", 2, "keyword"),
     ("When does a reckless tackle get a yellow card?", 12, "paraphrase"),
 ]
-MODES = ("dense", "bm25", "hybrid")
+MODES = ("dense", "bm25", "hybrid", "hybrid_rerank")
 
 
 def main() -> None:
@@ -43,14 +43,17 @@ def main() -> None:
     s = get_settings()
     client, embedder = get_client(s), FastEmbedder(s)
     retrievers = {
-        m: QdrantRetriever(client, embedder, s.qdrant_collection, m, prefetch_k=s.prefetch_k)
+        m: build_retriever(s.model_copy(update={"retrieval_mode": m}), client, embedder)
         for m in MODES
     }
     embedder.embed_query("warm up")  # load models before timing
 
     ranks: dict[str, list[int | None]] = {m: [] for m in MODES}
     latency: dict[str, list[float]] = {m: [] for m in MODES}
-    print(f"{'question':62} {'law':>3}  {'kind':10} " + " ".join(f"{m:>6}" for m in MODES))
+    print(
+        f"{'question':62} {'law':>3}  {'kind':10} "
+        + " ".join(f"{m.replace('hybrid_rerank', 'h+rr'):>6}" for m in MODES)
+    )
     for question, law, kind in QUESTIONS:
         row = []
         for m, r in retrievers.items():
@@ -68,7 +71,7 @@ def main() -> None:
         top3 = sum(r <= 3 for r in found)
         mrr = sum(1 / r for r in found) / len(QUESTIONS)
         print(
-            f"{m:7} top-1 {top1:2}/{len(QUESTIONS)}  top-3 {top3:2}/{len(QUESTIONS)}  "
+            f"{m:13} top-1 {top1:2}/{len(QUESTIONS)}  top-3 {top3:2}/{len(QUESTIONS)}  "
             f"MRR {mrr:.2f}  median latency {statistics.median(latency[m]):.0f} ms"
         )
 

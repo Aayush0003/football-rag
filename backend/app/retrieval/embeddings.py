@@ -41,9 +41,9 @@ def _sparse(items: Iterable) -> list[Sparse]:
 
 class FastEmbedder:
     def __init__(self, settings: Settings):
-        cache = settings.model_cache_dir
-        self.dense_model = TextEmbedding(settings.dense_model, cache_dir=cache)
-        self.sparse_model = SparseTextEmbedding(settings.sparse_model, cache_dir=cache)
+        opts = {"cache_dir": settings.model_cache_dir, "threads": settings.model_threads}
+        self.dense_model = TextEmbedding(settings.dense_model, **opts)
+        self.sparse_model = SparseTextEmbedding(settings.sparse_model, **opts)
         self.dense_size = self.dense_model.embedding_size
 
     def embed_documents(self, texts: list[str]) -> tuple[list[list[float]], list[Sparse]]:

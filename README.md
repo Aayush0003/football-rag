@@ -11,7 +11,8 @@ cd backend
 uv run python -m scripts.download_laws   # IFAB PDF → data/raw/ (not committed)
 uv run python -m scripts.build_chunks    # → data/processed/rules_chunks.jsonl
 uv run python -m scripts.build_index     # embed + upload to Qdrant (safe to re-run)
-uv run python -m scripts.compare_retrieval  # quick dense / bm25 / hybrid sanity check
+uv run python -m scripts.compare_retrieval  # quick dense / bm25 / hybrid / hybrid_rerank sanity check
+uv run python -m scripts.measure_memory     # RAM and latency of the API process
 ```
 
 ## Run locally
@@ -39,7 +40,7 @@ uv run ruff check . && uv run ruff format --check .
 - [x] Laws of the Game 2026/27 extraction and structure-based chunking (Laws 1–17 + Law changes chapter, 173 chunks)
 - [x] Indexing: 173 chunks with dense (bge-small) + BM25 vectors in Qdrant Cloud
 - [x] Retriever with `none | dense | bm25 | hybrid` modes (hybrid = server-side RRF in Qdrant)
-- [ ] Reranking
+- [x] Cross-encoder reranking (`hybrid_rerank`); memory measured: ~540 MB peak with all three models (see `scripts/measure_memory.py`)
 - [ ] `/ask` with citations
 - [ ] Evaluation: `none | bm25 | dense | hybrid | hybrid_rerank`
 - [ ] Frontend and deployment

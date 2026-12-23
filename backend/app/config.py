@@ -27,6 +27,8 @@ class Settings(BaseSettings):
     answer_model: str = "claude-sonnet-5-5"
     cheap_model: str = "claude-haiku-5-5"
     model_cache_dir: str = ".fastembed_cache"  # local model files (git-ignored)
+    model_threads: int | None = None  # ONNX threads per model; None = all cores. Render: 1
+    rerank_batch_size: int = 64  # pairs scored at once; smaller = less memory, a bit slower
 
     # Chunking (by structure; these only cap the size)
     chunk_max_chars: int = 1500  # ~350 tokens, well under the 512-token model limits

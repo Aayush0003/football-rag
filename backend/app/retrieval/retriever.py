@@ -6,7 +6,7 @@ Modes (switchable by config so the eval can compare them):
   bm25    exact-word search with the sparse BM25 vector
   hybrid  both, fused inside Qdrant with Reciprocal Rank Fusion (RRF) in a single query:
           prefetch dense top-N + prefetch BM25 top-N  ->  RRF  ->  top-k
-  (hybrid_rerank is added in Task 7 by wrapping a hybrid retriever with a reranker.)
+  (hybrid_rerank wraps a hybrid retriever with a reranker; see reranker.py.)
 
 RRF scores a chunk by its rank in each list: sum of 1 / (k + rank), where Qdrant counts
 rank from 0 (first place = 1/k). It ignores raw scores, which is the point: a cosine of 0.72
@@ -55,7 +55,8 @@ class Hit:
     dense_score: float | None = None
     bm25_rank: int | None = None
     bm25_score: float | None = None
-    rerank_score: float | None = None  # set by the reranker (Task 7)
+    rerank_score: float | None = None  # set by the reranker
+    first_stage_rank: int | None = None  # rank before reranking
 
     @property
     def text(self) -> str:
@@ -188,17 +189,30 @@ def _annotate(hits: list[Hit], points, method: str) -> None:
             setattr(h, f"{method}_score", score)
 
 
-def build_retriever(settings, client: QdrantClient, embedder: Embedder) -> Retriever:
-    """The retriever for settings.retrieval_mode (hybrid_rerank arrives in Task 7)."""
+def build_retriever(settings, client: QdrantClient, embedder: Embedder, reranker=None):
+    """The retriever for settings.retrieval_mode.
+
+    For hybrid_rerank, pass a reranker or one is created from settings (loads the model).
+    """
     mode = settings.retrieval_mode
-    if mode == "hybrid_rerank":
-        raise NotImplementedError("hybrid_rerank needs the reranker (Task 7)")
-    return QdrantRetriever(
+    first_stage_mode = "hybrid" if mode == "hybrid_rerank" else mode
+    base = QdrantRetriever(
         client,
         embedder,
         settings.qdrant_collection,
-        mode,
+        first_stage_mode,
         default_limit=settings.final_k,
         prefetch_k=settings.prefetch_k,
         rrf_k=settings.rrf_k,
+    )
+    if mode != "hybrid_rerank":
+        return base
+
+    from app.retrieval.reranker import CrossEncoderReranker, RerankingRetriever
+
+    return RerankingRetriever(
+        base,
+        reranker or CrossEncoderReranker(settings),
+        candidates=settings.fused_k,
+        default_limit=settings.final_k,
     )
