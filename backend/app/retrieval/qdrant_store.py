@@ -14,7 +14,11 @@ DENSE_VECTOR = "dense"
 SPARSE_VECTOR = "bm25"
 
 # Payload fields we filter on get an index so filtered searches stay fast.
-INDEXED_PAYLOAD_FIELDS = ("source_type", "law")
+INDEXED_PAYLOAD_FIELDS = {
+    "source_type": models.PayloadSchemaType.KEYWORD,
+    "chapter": models.PayloadSchemaType.KEYWORD,
+    "law": models.PayloadSchemaType.INTEGER,
+}
 
 
 def get_client(settings: Settings) -> QdrantClient:
@@ -44,6 +48,6 @@ def ensure_collection(
             SPARSE_VECTOR: models.SparseVectorParams(modifier=models.Modifier.IDF),
         },
     )
-    for field in INDEXED_PAYLOAD_FIELDS:
-        client.create_payload_index(name, field, field_schema=models.PayloadSchemaType.KEYWORD)
+    for field, schema in INDEXED_PAYLOAD_FIELDS.items():
+        client.create_payload_index(name, field, field_schema=schema)
     return True

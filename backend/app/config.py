@@ -26,6 +26,7 @@ class Settings(BaseSettings):
     rerank_model: str = "Xenova/ms-marco-MiniLM-L-6-v2"
     answer_model: str = "claude-sonnet-5-5"
     cheap_model: str = "claude-haiku-5-5"
+    model_cache_dir: str = ".fastembed_cache"  # local model files (git-ignored)
 
     # Chunking (by structure; these only cap the size)
     chunk_max_chars: int = 1500  # ~350 tokens, well under the 512-token model limits
