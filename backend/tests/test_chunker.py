@@ -207,3 +207,17 @@ def test_real_change_chunk_keeps_old_and_new_wording(real):
     assert "[deleted: All items of jewellery" in text
     assert "Accessories are permitted" in text
     assert "Explanation" in jewellery[0].subsections
+
+
+def test_ids_ignore_deleted_words_and_page_refs():
+    lines = [
+        Line("Details of all Law changes", 185, "part"),
+        Line("Video assistant referee (VAR) protocol (p. 153, 154)", 185, "law"),
+        Line("2. Reviewable [deleted: match-changing] decisions/incidents", 185, "section"),
+        T("text.", 185),
+    ]
+    (chunk,) = chunk_law_changes(lines)
+    assert chunk.chunk_id == (
+        "law_changes/details-of-all-law-changes/video-assistant-referee-var-protocol"
+        "/2-reviewable-decisions-incidents/0"
+    )

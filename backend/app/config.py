@@ -35,6 +35,7 @@ class Settings(BaseSettings):
     # Retrieval
     retrieval_mode: RetrievalMode = "hybrid_rerank"
     prefetch_k: int = 50  # candidates from each of dense and sparse
+    rrf_k: int = 60  # RRF constant: score = sum(1 / (rrf_k + rank)), rank from 0
     fused_k: int = 30  # kept after RRF fusion
     final_k: int = 6  # kept after reranking, sent to the LLM
 

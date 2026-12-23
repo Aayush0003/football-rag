@@ -142,7 +142,9 @@ def _blocks_from_lines(lines: list[Line], chapter: str, base: _Block) -> list[_B
 def _slug(text: str | None) -> str:
     if not text:
         return "intro"
-    return re.sub(r"[^a-z0-9]+", "-", text.lower()).strip("-")[:40]
+    text = re.sub(r"\[deleted:[^\]]*\]", "", text)  # ids use the current wording only
+    text = re.sub(r"\(p\. [\d, ]+\)", "", text)  # page refs like "(p. 153, 154)"
+    return re.sub(r"[^a-z0-9]+", "-", text.lower()).strip("-")[:40].strip("-")
 
 
 def _split_group(group: _Group, max_chars: int, overlap_max: int) -> list[_Group]:
@@ -210,7 +212,9 @@ def chunk_blocks(
             id_parts = [
                 block.chapter,
                 _slug(block.part) if block.part else None,
-                f"law-{block.law}" if block.law else _slug(block.heading),
+                f"law-{block.law}"
+                if block.law
+                else (None if block.heading == block.part else _slug(block.heading)),
                 _slug(block.section),
             ]
             base_id = "/".join(p for p in id_parts if p)

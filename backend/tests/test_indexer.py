@@ -4,58 +4,12 @@ Fast tests use a fake embedder (no model download) to check the bookkeeping.
 `models` tests use the real FastEmbed models + in-memory Qdrant to check search quality basics.
 """
 
-import hashlib
-from pathlib import Path
-
 import pytest
 from qdrant_client import QdrantClient, models
 
-from app.config import Settings
-from app.ingest.chunker import Chunk
-from app.retrieval.embeddings import Sparse
 from app.retrieval.indexer import index_chunks, point_id
 from app.retrieval.qdrant_store import DENSE_VECTOR, SPARSE_VECTOR
-
-PDF = Path(__file__).resolve().parents[1] / "data/raw/laws_of_the_game_2026_27_en.pdf"
-
-
-class FakeEmbedder:
-    """Deterministic 8-dim vectors from a hash; sparse = one id per distinct word."""
-
-    dense_size = 8
-
-    def _dense(self, text: str) -> list[float]:
-        h = hashlib.sha256(text.encode()).digest()
-        return [b / 255 + 0.01 for b in h[:8]]
-
-    def _sparse(self, text: str) -> Sparse:
-        ids = sorted({int(hashlib.md5(w.encode()).hexdigest()[:6], 16) for w in text.split()})
-        return Sparse(ids, [1.0] * len(ids))
-
-    def embed_documents(self, texts):
-        return [self._dense(t) for t in texts], [self._sparse(t) for t in texts]
-
-    def embed_query(self, text):
-        return self._dense(text), self._sparse(text)
-
-
-def make_chunk(i: int, law: int = 1, text: str | None = None) -> Chunk:
-    return Chunk(
-        chunk_id=f"laws/law-{law}/sec/{i}",
-        text=text or f"Law {law} chunk number {i}",
-        source_type="rules",
-        chapter="laws",
-        part=None,
-        law=law,
-        law_title="Title",
-        section="1. Sec",
-        subsections=[],
-        page_start=10,
-        page_end=11,
-        source="IFAB Laws of the Game 2026/27",
-        url="https://www.theifab.com/laws-of-the-game-documents/",
-        license="© The IFAB 2026.",
-    )
+from tests.conftest import REAL_COLLECTION, FakeEmbedder, make_chunk
 
 
 @pytest.fixture
@@ -118,31 +72,17 @@ def test_law_filter_works_on_integer_field(client):
 # --- real models on the real chunks ---------------------------------------------------------
 
 
-@pytest.fixture(scope="module")
-def real_index():
-    if not PDF.exists():
-        pytest.skip("run: python -m scripts.download_laws")
-    from app.retrieval.embeddings import FastEmbedder
-    from scripts.build_chunks import build_rules_chunks
-
-    embedder = FastEmbedder(Settings(_env_file=None))
-    client = QdrantClient(":memory:")
-    chunks = build_rules_chunks(PDF)
-    index_chunks(client, embedder, chunks, "rules")
-    return client, embedder, chunks
-
-
 def _top(client, embedder, query: str, using: str, k: int = 5) -> list[dict]:
     dense, sparse = embedder.embed_query(query)
     q = dense if using == DENSE_VECTOR else models.SparseVector(**sparse.__dict__)
-    res = client.query_points("rules", query=q, using=using, limit=k, with_payload=True)
+    res = client.query_points(REAL_COLLECTION, query=q, using=using, limit=k, with_payload=True)
     return [p.payload for p in res.points]
 
 
 @pytest.mark.models
 def test_real_index_has_every_chunk(real_index):
     client, embedder, chunks = real_index
-    assert client.count("rules").count == len(chunks)
+    assert client.count(REAL_COLLECTION).count == len(chunks)
     assert embedder.dense_size == 384
 
 

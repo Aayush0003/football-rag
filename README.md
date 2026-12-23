@@ -11,6 +11,7 @@ cd backend
 uv run python -m scripts.download_laws   # IFAB PDF → data/raw/ (not committed)
 uv run python -m scripts.build_chunks    # → data/processed/rules_chunks.jsonl
 uv run python -m scripts.build_index     # embed + upload to Qdrant (safe to re-run)
+uv run python -m scripts.compare_retrieval  # quick dense / bm25 / hybrid sanity check
 ```
 
 ## Run locally
@@ -37,7 +38,8 @@ uv run ruff check . && uv run ruff format --check .
 - [x] Qdrant connection and collection (dense + BM25 vectors)
 - [x] Laws of the Game 2026/27 extraction and structure-based chunking (Laws 1–17 + Law changes chapter, 173 chunks)
 - [x] Indexing: 173 chunks with dense (bge-small) + BM25 vectors in Qdrant Cloud
-- [ ] Hybrid retrieval, reranking
+- [x] Retriever with `none | dense | bm25 | hybrid` modes (hybrid = server-side RRF in Qdrant)
+- [ ] Reranking
 - [ ] `/ask` with citations
 - [ ] Evaluation: `none | bm25 | dense | hybrid | hybrid_rerank`
 - [ ] Frontend and deployment
