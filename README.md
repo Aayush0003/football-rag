@@ -22,7 +22,7 @@ cd backend
 cp .env.example .env      # fill in your keys
 uv sync
 uv run uvicorn app.main:app --reload
-# http://localhost:8000/health
+# http://localhost:8000/docs   (try /ask and /debug/retrieve)
 ```
 
 ## Tests and lint
@@ -41,6 +41,6 @@ uv run ruff check . && uv run ruff format --check .
 - [x] Indexing: 173 chunks with dense (bge-small) + BM25 vectors in Qdrant Cloud
 - [x] Retriever with `none | dense | bm25 | hybrid` modes (hybrid = server-side RRF in Qdrant)
 - [x] Cross-encoder reranking (`hybrid_rerank`); memory measured: ~540 MB peak with all three models (see `scripts/measure_memory.py`)
-- [ ] `/ask` with citations
+- [x] `/ask` (answer + Claude citations + chunks with scores), `/debug/retrieve`, no-retrieval baseline via `mode=none` — real-Claude check pending an API key
 - [ ] Evaluation: `none | bm25 | dense | hybrid | hybrid_rerank`
 - [ ] Frontend and deployment

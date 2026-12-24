@@ -30,6 +30,16 @@ class Settings(BaseSettings):
     model_threads: int | None = None  # ONNX threads per model; None = all cores. Render: 1
     rerank_batch_size: int = 64  # pairs scored at once; smaller = less memory, a bit slower
 
+    # Answer generation
+    answer_effort: str = "low"  # low | medium | high | xhigh | max
+    answer_max_tokens: int = 16000
+    answer_price_in_per_mtok: float = 2.0  # USD per million input tokens (Sonnet 5.5)
+    answer_price_out_per_mtok: float = 10.0  # USD per million output tokens (Sonnet 5.5)
+
+    # API
+    preload_models: bool = False  # load embedding/rerank models at startup (True in prod)
+    cors_origins: list[str] = ["http://localhost:5173"]
+
     # Chunking (by structure; these only cap the size)
     chunk_max_chars: int = 1500  # ~350 tokens, well under the 512-token model limits
     chunk_overlap_max_chars: int = 300  # repeat the last paragraph if it is this short
