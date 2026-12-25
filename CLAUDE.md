@@ -107,7 +107,7 @@ Goal: answer rules questions accurately, citing the exact Law.
 - [x] `/ask` endpoint: answer + citations + retrieved chunks with scores. Refuse when evidence is weak.
 - [ ] Eval set v1: **50–75 rules questions** with expected Law and section, including tricky edge cases and **10–15 questions on the 2026/27 Law changes**. Questions are written or checked by hand (not generated from the chunks, which would inflate BM25 scores).
 - [ ] Eval comparing `none | bm25 | dense | hybrid | hybrid_rerank`, written to a results table with latency and cost per mode.
-- [ ] **GitHub Actions CI:** ruff + pytest + a small retrieval regression check that fails if Recall@k drops below the last committed result.
+- [x] **GitHub Actions CI:** ruff + pytest + a small retrieval regression check that fails if Recall@k drops below the last committed result.
 - [ ] Frontend: question box, answer, expandable sources with scores.
 - [ ] Docker, deploy (Render + Netlify), README with diagram, results table and a **"Where it fails"** section (5–10 wrong answers and why).
 - [ ] Short public write-up (blog or LinkedIn post) of what was measured and learned.
