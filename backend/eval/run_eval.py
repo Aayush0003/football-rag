@@ -327,7 +327,8 @@ def main(argv: list[str] | None = None) -> None:
     results = run(questions, retrievers)
     md, summary = write_outputs(results, modes, meta, args.out)
 
-    print(f"\n{len(questions)} questions · index {args.index} · report: {md.relative_to(ROOT)}\n")
+    shown = md.relative_to(ROOT) if md.is_relative_to(ROOT) else md
+    print(f"\n{len(questions)} questions · index {args.index} · report: {shown}\n")
     print(f"{'mode':14} {'Hit@1':>6} {'Hit@5':>6} {'MRR':>6} {'nDCG10':>7} {'p50 ms':>7}")
     for m in modes:
         o = summary["overall"][m]

@@ -125,3 +125,12 @@ def test_outputs(tmp_path):
 def test_cli_rejects_unknown_mode():
     with pytest.raises(SystemExit):
         run_eval.main(["--mode", "dense,nope"])
+
+
+def test_main_writes_outside_the_repo(tmp_path, monkeypatch, capsys):
+    """CI writes the report to a temp dir outside the repo (this crashed the first CI run)."""
+    monkeypatch.setattr(run_eval, "load_dataset", lambda name: QUESTIONS)
+    monkeypatch.setattr(run_eval, "build_retrievers", lambda s, index, modes: retrievers())
+    run_eval.main(["--mode", "bm25,dense", "--index", "local", "--out", str(tmp_path)])
+    assert (tmp_path / "rules_v1_retrieval_local_summary.json").exists()
+    assert str(tmp_path) in capsys.readouterr().out
