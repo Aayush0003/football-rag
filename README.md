@@ -15,6 +15,17 @@ uv run python -m scripts.compare_retrieval  # quick dense / bm25 / hybrid / hybr
 uv run python -m scripts.measure_memory     # RAM and latency of the API process
 ```
 
+## Evaluate
+
+```bash
+cd backend
+uv run python -m eval.run_eval --mode all                 # retrieval eval on Qdrant Cloud
+uv run python -m eval.run_eval --mode all --index local   # same, on an in-memory copy (no network)
+```
+
+Results go to `backend/eval/results/` (latest: [rules_v1_retrieval.md](backend/eval/results/rules_v1_retrieval.md)).
+Questions: [eval/datasets/rules_v1.jsonl](backend/eval/datasets/rules_v1.jsonl); known failures: [eval/failure_notes.md](backend/eval/failure_notes.md).
+
 ## Run locally
 
 ```bash
@@ -42,5 +53,7 @@ uv run ruff check . && uv run ruff format --check .
 - [x] Retriever with `none | dense | bm25 | hybrid` modes (hybrid = server-side RRF in Qdrant)
 - [x] Cross-encoder reranking (`hybrid_rerank`); memory measured: ~540 MB peak with all three models (see `scripts/measure_memory.py`)
 - [x] `/ask` (answer + Claude citations + chunks with scores), `/debug/retrieve`, no-retrieval baseline via `mode=none` — real-Claude check pending an API key
-- [ ] Evaluation: `none | bm25 | dense | hybrid | hybrid_rerank`
+- [x] Eval set v1: 68 hand-written questions (incl. 15 on the 2026/27 changes and 6 the Laws can't answer)
+- [x] Retrieval eval for `bm25 | dense | hybrid | hybrid_rerank`: Hit@k, Recall@5, MRR, nDCG@10, latency, by category
+- [ ] Answer eval with the `none` baseline and a Haiku judge (needs an Anthropic key)
 - [ ] Frontend and deployment
