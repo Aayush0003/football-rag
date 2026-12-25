@@ -102,9 +102,9 @@ README.md              # architecture diagram, eval results table, demo link
 Goal: answer rules questions accurately, citing the exact Law.
 - [x] Ingest the **IFAB Laws of the Game** PDF (2026/27, English, single pages; downloaded by `scripts/download_laws.py`, not committed). Extract Laws 1–17 by font/size structure.
 - [x] Chunk by Law and section, with metadata like `Law 12 – Fouls and Misconduct`. Also index the **"Law changes 2026/27"** chapter (`chapter = "law_changes"`), since it is where Claude's memory is most likely out of date. The VAR protocol chapter comes later.
-- [ ] Qdrant collection with named dense and sparse (BM25) vectors, plus a hybrid query with RRF.
-- [ ] Cross-encoder reranker.
-- [ ] `/ask` endpoint: answer + citations + retrieved chunks with scores. Refuse when evidence is weak.
+- [x] Qdrant collection with named dense and sparse (BM25) vectors, plus a hybrid query with RRF.
+- [x] Cross-encoder reranker.
+- [x] `/ask` endpoint: answer + citations + retrieved chunks with scores. Refuse when evidence is weak.
 - [ ] Eval set v1: **50–75 rules questions** with expected Law and section, including tricky edge cases and **10–15 questions on the 2026/27 Law changes**. Questions are written or checked by hand (not generated from the chunks, which would inflate BM25 scores).
 - [ ] Eval comparing `none | bm25 | dense | hybrid | hybrid_rerank`, written to a results table with latency and cost per mode.
 - [ ] **GitHub Actions CI:** ruff + pytest + a small retrieval regression check that fails if Recall@k drops below the last committed result.
