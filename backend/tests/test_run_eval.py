@@ -94,7 +94,7 @@ def test_outputs(tmp_path):
         dataset_hash="abc",
         date="2026-12-25 10:00",
         commit="deadbee",
-        index="local",
+        index="cloud",
         n_questions=2,
         n_unanswerable=0,
         depth=10,

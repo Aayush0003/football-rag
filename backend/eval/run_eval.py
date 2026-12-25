@@ -10,7 +10,9 @@ Usage (from backend/):
 Writes to eval/results/:
     <dataset>_retrieval.md            summary table, by-category table, failed questions
     <dataset>_retrieval.csv           one row per question x mode (ranks, metrics, latency)
-    <dataset>_retrieval_summary.json  overall numbers, read by the CI regression check
+    <dataset>_retrieval_summary.json  overall numbers
+(--index local adds "_local" to each name; CI compares against those files, see
+eval/check_regression.py.)
 
 The `none` mode has no retrieval, so it is scored on answers only (eval.run_answers, Task 11).
 """
@@ -254,7 +256,7 @@ def write_outputs(results, modes, meta, out_dir: Path) -> tuple[Path, dict]:
                 groups[r.question.category].append(r)
         by_cat[m] = {c: summarize(rs) for c, rs in groups.items()}
 
-    stem = f"{meta['dataset']}_retrieval"
+    stem = f"{meta['dataset']}_retrieval" + ("_local" if meta["index"] == "local" else "")
     md = out_dir / f"{stem}.md"
     md.write_text(markdown_report(results, modes, meta, overall, by_cat), encoding="utf-8")
 

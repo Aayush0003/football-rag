@@ -23,6 +23,10 @@ uv run python -m eval.run_eval --mode all                 # retrieval eval on Qd
 uv run python -m eval.run_eval --mode all --index local   # same, on an in-memory copy (no network)
 ```
 
+CI (GitHub Actions) runs lint, tests and the local eval on every push, and fails if Hit@1, Hit@5 or MRR
+drops more than 2 points below the committed baseline (`eval/check_regression.py`).
+After an intended change, re-run the local eval and commit the new `*_local*` results with it.
+
 Results go to `backend/eval/results/` (latest: [rules_v1_retrieval.md](backend/eval/results/rules_v1_retrieval.md)).
 Questions: [eval/datasets/rules_v1.jsonl](backend/eval/datasets/rules_v1.jsonl); known failures: [eval/failure_notes.md](backend/eval/failure_notes.md).
 
@@ -55,5 +59,6 @@ uv run ruff check . && uv run ruff format --check .
 - [x] `/ask` (answer + Claude citations + chunks with scores), `/debug/retrieve`, no-retrieval baseline via `mode=none` — real-Claude check pending an API key
 - [x] Eval set v1: 68 hand-written questions (incl. 15 on the 2026/27 changes and 6 the Laws can't answer)
 - [x] Retrieval eval for `bm25 | dense | hybrid | hybrid_rerank`: Hit@k, Recall@5, MRR, nDCG@10, latency, by category
+- [x] GitHub Actions CI: ruff + pytest + retrieval regression check
 - [ ] Answer eval with the `none` baseline and a Haiku judge (needs an Anthropic key)
 - [ ] Frontend and deployment

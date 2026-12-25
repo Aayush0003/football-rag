@@ -1,0 +1,69 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+          cache-dependency-glob: backend/uv.lock
+
+      - name: Install dependencies
+        run: uv sync --locked
+
+      - name: Lint
+        run: |
+          uv run ruff check .
+          uv run ruff format --check .
+
+      # The IFAB PDF is not committed (it is IFAB's document); download it once and cache it.
+      - name: Cache Laws of the Game PDF
+        uses: actions/cache@v4
+        with:
+          path: backend/data/raw
+          key: ifab-laws-2026-27-en-v1
+
+      - name: Cache embedding and reranker models
+        uses: actions/cache@v4
+        with:
+          path: backend/.fastembed_cache
+          key: fastembed-${{ hashFiles('backend/app/config.py') }}
+
+      - name: Download PDF and build chunks
+        run: |
+          uv run python -m scripts.download_laws
+          uv run python -m scripts.build_chunks
+
+      # No Qdrant server or Anthropic key here: those tests skip themselves.
+      - name: Tests
+        run: uv run pytest
+
+      - name: Retrieval eval (in-memory index)
+        run: uv run python -m eval.run_eval --mode all --index local --out "$RUNNER_TEMP/eval"
+
+      - name: Retrieval regression check
+        run: uv run python -m eval.check_regression "$RUNNER_TEMP/eval/rules_v1_retrieval_local_summary.json"
+
+      - name: Upload eval report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: retrieval-eval
+          path: ${{ runner.temp }}/eval
+          if-no-files-found: ignore
