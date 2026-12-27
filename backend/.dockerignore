@@ -1,0 +1,12 @@
+# Only pyproject.toml, uv.lock and app/ are copied; keep everything else out of the build context.
+.env
+.env.*
+.venv/
+data/
+eval/
+tests/
+scripts/
+.fastembed_cache/
+**/__pycache__/
+.pytest_cache/
+.ruff_cache/

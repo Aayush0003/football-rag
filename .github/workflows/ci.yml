@@ -91,3 +91,40 @@ jobs:
 
       - name: Type check and build
         run: npm run build
+
+  docker:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: docker/setup-buildx-action@v3
+
+      - name: Build backend image
+        uses: docker/build-push-action@v6
+        with:
+          context: backend
+          load: true
+          tags: football-rag-backend:ci
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Start the container and wait for /health with models loaded
+        run: |
+          docker run -d --name api football-rag-backend:ci
+          for i in $(seq 1 60); do
+            if out=$(docker exec api python -c "import urllib.request; print(urllib.request.urlopen('http://127.0.0.1:7860/health', timeout=4).read().decode())" 2>/dev/null); then
+              echo "$out"
+              if echo "$out" | grep -q '"models_loaded":true'; then exit 0; fi
+            fi
+            sleep 2
+          done
+          docker logs api
+          exit 1
+
+      - name: Image size and memory after startup
+        if: always()
+        run: |
+          docker image ls football-rag-backend:ci
+          docker stats --no-stream api || true
+          docker logs api 2>&1 | tail -20 || true
