@@ -1,0 +1,45 @@
+name: Deploy backend
+
+# Runs after CI passes on main, so a broken build never reaches the live server.
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-backend
+  cancel-in-progress: false
+
+jobs:
+  hf-space:
+    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+
+      - name: Collect the files the Space needs
+        run: |
+          mkdir space
+          cp -r backend/Dockerfile backend/.dockerignore backend/pyproject.toml backend/uv.lock backend/app space/
+          cp deploy/hf-space/README.md space/README.md
+          find space -name __pycache__ -prune -exec rm -rf {} +
+
+      - uses: astral-sh/setup-uv@v6
+
+      - name: Upload to the Hugging Face Space
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+          HF_SPACE: ${{ vars.HF_SPACE }}
+          SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
+        run: |
+          if [ -z "$HF_TOKEN" ] || [ -z "$HF_SPACE" ]; then
+            echo "::notice::HF_TOKEN secret or HF_SPACE variable not set yet; skipping deploy."
+            exit 0
+          fi
+          uvx --from huggingface_hub hf upload "$HF_SPACE" space . \
+            --repo-type space --delete "app/**" --commit-message "Deploy ${SHA::7} from GitHub"

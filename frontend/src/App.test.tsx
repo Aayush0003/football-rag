@@ -4,11 +4,17 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import App from "./App";
 import { askResponse, jsonResponse, retrieveResponse } from "./fixtures";
 
+/** Fakes the server: /health always answers; other requests get `responses` in order. */
 function stubFetch(...responses: (Response | Promise<Response>)[]) {
-  const fn = vi.fn();
-  for (const r of responses) fn.mockImplementationOnce(() => r);
-  vi.stubGlobal("fetch", fn);
-  return fn;
+  const queue = [...responses];
+  const all = vi.fn((url: string, _init?: RequestInit) => {
+    if (url.endsWith("/health")) return Promise.resolve(jsonResponse({ status: "ok" }));
+    const next = queue.shift();
+    return next ? Promise.resolve(next) : Promise.reject(new Error("unexpected request"));
+  });
+  vi.stubGlobal("fetch", all);
+  // the calls a test cares about: everything except the warm-up ping
+  return { get mock() { return { calls: all.mock.calls.filter(([u]) => !u.endsWith("/health")) }; }, all };
 }
 
 afterEach(() => {
@@ -69,7 +75,7 @@ describe("App", () => {
     await user.selectOptions(screen.getByRole("combobox"), "bm25");
     await askQuestion();
     await screen.findByRole("region", { name: "Answer" });
-    expect(JSON.parse(fetchFn.mock.calls[0][1].body).mode).toBe("bm25");
+    expect(JSON.parse(String(fetchFn.mock.calls[0][1]?.body)).mode).toBe("bm25");
   });
 
   it("shows sources only, with a notice, when Claude is not configured", async () => {
@@ -94,7 +100,7 @@ describe("App", () => {
     render(<App />);
     await askQuestion("hi");
     expect(screen.getByRole("alert")).toHaveTextContent("longer question");
-    expect(fetchFn).not.toHaveBeenCalled();
+    expect(fetchFn.mock.calls).toHaveLength(0);
   });
 
   it("an example chip asks that question", async () => {
@@ -103,7 +109,13 @@ describe("App", () => {
     const user = userEvent.setup();
     await user.click(screen.getByRole("button", { name: /How wide and how high is a goal/ }));
     await screen.findByRole("region", { name: "Answer" });
-    expect(JSON.parse(fetchFn.mock.calls[0][1].body).question).toBe("How wide and how high is a goal?");
+    expect(JSON.parse(String(fetchFn.mock.calls[0][1]?.body)).question).toBe("How wide and how high is a goal?");
+  });
+
+  it("pings /health when the page opens, to wake a sleeping server", () => {
+    const { all } = stubFetch();
+    render(<App />);
+    expect(all.mock.calls.map(([u]) => u)).toEqual(["http://localhost:8000/health"]);
   });
 
   it("tells the user the server is waking up when it is slow", async () => {

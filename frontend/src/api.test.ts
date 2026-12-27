@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { ApiError, ask, SLOW_AFTER_MS } from "./api";
+import { ApiError, ask, RETRY_EVERY_MS, SLOW_AFTER_MS, TIMEOUT_MS, warmUp } from "./api";
 import { askResponse, jsonResponse, retrieveResponse } from "./fixtures";
 
 afterEach(() => vi.useRealTimers());
@@ -47,11 +47,49 @@ describe("ask", () => {
     await expect(ask("ab", "hybrid", { fetchImpl })).rejects.toThrow("at least 3 characters");
   });
 
-  it("explains a network failure in plain words", async () => {
-    const fetchImpl = vi.fn().mockRejectedValue(new TypeError("Failed to fetch"));
-    const err = await ask("Offside?", "hybrid", { fetchImpl }).catch((e) => e);
+  it("keeps retrying while the host says the server is starting, then succeeds", async () => {
+    vi.useFakeTimers();
+    const fetchImpl = vi
+      .fn()
+      .mockRejectedValueOnce(new TypeError("Failed to fetch"))
+      .mockResolvedValueOnce(new Response("<html>Starting…</html>", { status: 503 }))
+      .mockResolvedValueOnce(jsonResponse(askResponse()));
+    const onSlow = vi.fn();
+    const pending = ask("Offside?", "hybrid", { fetchImpl, onSlow });
+    await vi.advanceTimersByTimeAsync(RETRY_EVERY_MS * 2);
+    const r = await pending;
+    expect(r.kind).toBe("answer");
+    expect(fetchImpl).toHaveBeenCalledTimes(3);
+    expect(onSlow).toHaveBeenCalled();
+  });
+
+  it("a host error page (503 without our JSON) is not treated as 'Claude not configured'", async () => {
+    vi.useFakeTimers();
+    const fetchImpl = vi.fn().mockResolvedValue(new Response("<html>Starting…</html>", { status: 503 }));
+    const pending = ask("Offside?", "hybrid", { fetchImpl }).catch((e) => e);
+    await vi.advanceTimersByTimeAsync(TIMEOUT_MS);
+    const err = await pending;
     expect(err).toBeInstanceOf(ApiError);
     expect(err.message).toMatch(/Could not reach the server/);
+    expect(fetchImpl.mock.calls.every(([u]) => u.endsWith("/ask"))).toBe(true);
+  });
+
+  it("does not retry a real error from our app", async () => {
+    const fetchImpl = vi.fn().mockResolvedValue(jsonResponse({ detail: "Claude API error (500)" }, 502));
+    await expect(ask("Offside?", "hybrid", { fetchImpl })).rejects.toThrow("Claude API error (500)");
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+  });
+
+  it("stops when the user asks something else (abort)", async () => {
+    const controller = new AbortController();
+    const fetchImpl = vi.fn(
+      (_u: RequestInfo | URL, init?: RequestInit) =>
+        new Promise<Response>((_, reject) => init?.signal?.addEventListener("abort", () => reject(init.signal?.reason))),
+    );
+    const pending = ask("Offside?", "hybrid", { fetchImpl, signal: controller.signal });
+    controller.abort();
+    await expect(pending).rejects.not.toBeInstanceOf(ApiError);
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
   });
 
   it("calls onSlow when the server takes a while, and not when it is quick", async () => {
@@ -72,5 +110,14 @@ describe("ask", () => {
     await ask("Offside?", "hybrid", { fetchImpl: quick, onSlow: onSlow2 });
     vi.advanceTimersByTime(SLOW_AFTER_MS * 2);
     expect(onSlow2).not.toHaveBeenCalled();
+  });
+});
+
+describe("warmUp", () => {
+  it("pings /health and ignores failures", async () => {
+    const fetchImpl = vi.fn().mockRejectedValue(new TypeError("Failed to fetch"));
+    warmUp(fetchImpl);
+    expect(fetchImpl).toHaveBeenCalledWith("http://localhost:8000/health");
+    await Promise.resolve();
   });
 });

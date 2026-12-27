@@ -1,0 +1,14 @@
+# Netlify builds the React page from frontend/ and serves frontend/dist.
+# VITE_API_URL (the backend address) is set in the Netlify site's environment variables.
+[build]
+  base = "frontend"
+  command = "npm run build"
+  publish = "dist"
+
+[build.environment]
+  NODE_VERSION = "22"
+
+[[headers]]
+  for = "/assets/*"
+  [headers.values]
+    Cache-Control = "public, max-age=31536000, immutable"

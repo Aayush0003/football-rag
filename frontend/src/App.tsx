@@ -1,5 +1,5 @@
-import { useMemo, useRef, useState } from "react";
-import { ApiError, ask } from "./api";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { ApiError, ask, warmUp } from "./api";
 import { AnswerText } from "./components/AnswerText";
 import { Citations } from "./components/Citations";
 import { ms } from "./components/format";
@@ -33,6 +33,8 @@ export default function App() {
   const [error, setError] = useState<string | null>(null);
   const [openId, setOpenId] = useState<string | null>(null);
   const inFlight = useRef<AbortController | null>(null);
+
+  useEffect(() => warmUp(), []);
 
   async function submit(q: string) {
     const text = q.trim();

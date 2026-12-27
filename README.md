@@ -53,6 +53,20 @@ chunk with its scores (reranker score, rank before reranking, dense rank, BM25 r
 on the server, it still shows the retrieved rules. If the server is slow to reply (free hosting sleeps when
 idle), it says so.
 
+## Deploy
+
+The backend runs as a Docker image (models included) on a free **Hugging Face Space**; the page is a static
+site on **Netlify**. Render's free tier was the first plan, but its 512 MB is below what the app needs
+(~390 MB at rest, ~540 MB while reranking).
+
+- `backend/Dockerfile` builds the image. CI builds it and starts it on every push.
+- `.github/workflows/deploy-backend.yml` copies the backend to the Space after CI passes on `main`.
+  It needs the repo secret `HF_TOKEN` (a Hugging Face token with write access) and the repo variable
+  `HF_SPACE` (e.g. `your-name/football-rag-api`); until both exist it skips.
+- In the Space settings, add the secrets `QDRANT_URL`, `QDRANT_API_KEY` (and `ANTHROPIC_API_KEY` for
+  written answers), and the variable `CORS_ORIGINS` = `["https://<your-site>.netlify.app"]`.
+- `netlify.toml` builds `frontend/`. In Netlify, set `VITE_API_URL` = `https://<user>-<space>.hf.space`.
+
 ## Tests and lint
 
 ```bash
@@ -79,4 +93,5 @@ npm run build             # type check + production build
 - [x] GitHub Actions CI: ruff + pytest + retrieval regression check
 - [ ] Answer eval with the `none` baseline and a Haiku judge (needs an Anthropic key)
 - [x] Frontend (React + Vite): answer, citations, sources with scores, IFAB attribution
-- [ ] Docker and deployment
+- [x] Docker image (models baked in), checked in CI
+- [ ] Deployment (Hugging Face Space + Netlify)
