@@ -40,12 +40,29 @@ uv run uvicorn app.main:app --reload
 # http://localhost:8000/docs   (try /ask and /debug/retrieve)
 ```
 
+Then the web page, in a second terminal:
+
+```bash
+cd frontend
+npm install
+npm run dev               # http://localhost:5173 (talks to the backend at VITE_API_URL, default http://localhost:8000)
+```
+
+The page shows the answer with clickable `[n]` citations, the exact quoted rule text, and every retrieved
+chunk with its scores (reranker score, rank before reranking, dense rank, BM25 rank). If Claude isn't set up
+on the server, it still shows the retrieved rules. If the server is slow to reply (free hosting sleeps when
+idle), it says so.
+
 ## Tests and lint
 
 ```bash
 cd backend
 uv run pytest
 uv run ruff check . && uv run ruff format --check .
+
+cd ../frontend
+npm test                  # Vitest + Testing Library
+npm run build             # type check + production build
 ```
 
 ## Status
@@ -61,4 +78,5 @@ uv run ruff check . && uv run ruff format --check .
 - [x] Retrieval eval for `bm25 | dense | hybrid | hybrid_rerank`: Hit@k, Recall@5, MRR, nDCG@10, latency, by category
 - [x] GitHub Actions CI: ruff + pytest + retrieval regression check
 - [ ] Answer eval with the `none` baseline and a Haiku judge (needs an Anthropic key)
-- [ ] Frontend and deployment
+- [x] Frontend (React + Vite): answer, citations, sources with scores, IFAB attribution
+- [ ] Docker and deployment
