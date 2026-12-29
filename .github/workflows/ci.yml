@@ -27,6 +27,13 @@ jobs:
       - name: Install dependencies
         run: uv sync --locked
 
+      # Known vulnerabilities in Python dependencies. Ignored, with reason:
+      # CVE-2026-137940 (Pillow ImageMath crash on a crafted TIFF). Pillow only comes in through
+      # fastembed's image support; this API never accepts or opens images. Drop the ignore once
+      # a fixed Pillow is released (Dependabot will open the update).
+      - name: Dependency audit
+        run: uv run --with pip-audit pip-audit --progress-spinner off --ignore-vuln CVE-2026-137940
+
       - name: Lint
         run: |
           uv run ruff check .
@@ -85,6 +92,9 @@ jobs:
 
       - name: Install dependencies
         run: npm ci
+
+      - name: Dependency audit
+        run: npm audit --audit-level=high
 
       - name: Test
         run: npm test

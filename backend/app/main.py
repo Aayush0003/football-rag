@@ -10,8 +10,9 @@ from contextlib import asynccontextmanager
 from typing import Annotated
 
 import anthropic
-from fastapi import Depends, FastAPI, HTTPException, Query
+from fastapi import Depends, FastAPI, HTTPException, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 
 from app import __version__, deps
 from app.config import RetrievalMode, get_settings
@@ -19,6 +20,7 @@ from app.generation.answerer import Answerer
 from app.generation.llm import LLMNotConfigured
 from app.retrieval.retriever import Filters
 from app.schemas import AskRequest, AskResponse, HitOut, RetrieveResponse
+from app.security import API_CSP, DOCS_PATHS, SECURITY_HEADERS, client_ip
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
 log = logging.getLogger("app")
@@ -31,13 +33,56 @@ async def lifespan(_: FastAPI):
     yield
 
 
-app = FastAPI(title="Football RAG", version=__version__, lifespan=lifespan)
+_docs = get_settings().enable_docs
+app = FastAPI(
+    title="Football RAG",
+    version=__version__,
+    lifespan=lifespan,
+    docs_url="/docs" if _docs else None,
+    redoc_url="/redoc" if _docs else None,
+    openapi_url="/openapi.json" if _docs else None,
+)
+
+
+@app.middleware("http")
+async def guard(request: Request, call_next):
+    """Refuse oversized bodies before reading them, and add security headers to every reply."""
+    length = request.headers.get("content-length")
+    if length is not None and (not length.isdigit() or int(length) > get_settings().max_body_bytes):
+        response = JSONResponse({"detail": "Request too large"}, status_code=413)
+    else:
+        response = await call_next(request)
+    for name, value in SECURITY_HEADERS.items():
+        response.headers.setdefault(name, value)
+    if not request.url.path.startswith(DOCS_PATHS):
+        response.headers.setdefault("Content-Security-Policy", API_CSP)
+    response.headers.setdefault("Cache-Control", "no-store")
+    return response
+
+
+# Added last, so it runs first: browsers' CORS preflight requests are answered here.
 app.add_middleware(
     CORSMiddleware,
     allow_origins=get_settings().cors_origins,
     allow_methods=["GET", "POST"],
-    allow_headers=["*"],
+    allow_headers=["Content-Type"],
+    max_age=600,
 )
+
+
+def rate_limit(bucket: str):
+    def check(request: Request, limiter: Annotated[object, Depends(deps.get_limiter)]) -> None:
+        ip = client_ip(request, get_settings().trusted_proxy_hops)
+        retry_after = limiter.check(bucket, ip)
+        if retry_after is not None:
+            log.warning("rate limited bucket=%s retry_after=%ss", bucket, retry_after)
+            raise HTTPException(
+                429,
+                f"Too many requests. Please wait {retry_after} seconds and try again.",
+                headers={"Retry-After": str(retry_after)},
+            )
+
+    return check
 
 
 @app.get("/health")
@@ -45,7 +90,7 @@ def health() -> dict:
     return {"status": "ok", "version": __version__, "models_loaded": deps.models_loaded()}
 
 
-@app.post("/ask", response_model=AskResponse)
+@app.post("/ask", response_model=AskResponse, dependencies=[Depends(rate_limit("ask"))])
 def ask(req: AskRequest, answerer: Annotated[Answerer, Depends(deps.get_answerer)]):
     filters = req.filters.to_filters() if req.filters else None
     try:
@@ -64,7 +109,11 @@ def ask(req: AskRequest, answerer: Annotated[Answerer, Depends(deps.get_answerer
     return AskResponse.from_answer(answer)
 
 
-@app.get("/debug/retrieve", response_model=RetrieveResponse)
+@app.get(
+    "/debug/retrieve",
+    response_model=RetrieveResponse,
+    dependencies=[Depends(rate_limit("retrieve"))],
+)
 def debug_retrieve(
     q: Annotated[str, Query(min_length=3, max_length=500)],
     mode: RetrievalMode = "hybrid_rerank",

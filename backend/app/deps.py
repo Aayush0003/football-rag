@@ -46,6 +46,13 @@ def get_llm() -> LLM:
     return AnthropicLLM(key.get_secret_value() if key else None)
 
 
+@cache
+def get_limiter():
+    from app.security import RateLimiter, rules_from_settings
+
+    return RateLimiter(rules_from_settings(get_settings()))
+
+
 def get_retriever_factory():
     """Dependency for routes that pick the mode per request."""
     return get_retriever

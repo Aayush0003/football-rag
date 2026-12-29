@@ -39,6 +39,16 @@ class Settings(BaseSettings):
     # API
     preload_models: bool = False  # load embedding/rerank models at startup (True in prod)
     cors_origins: list[str] = ["http://localhost:5173"]
+    enable_docs: bool = True  # /docs and /openapi.json; off on the public server
+    trusted_proxy_hops: int = 0  # proxies that add X-Forwarded-For; Cloud Run: 1
+    max_body_bytes: int = 16_384  # larger requests are refused before they are read
+
+    # Request limits (per client IP unless "global"). One instance, so counts are exact.
+    ask_per_ip_per_minute: int = 10
+    ask_per_ip_per_day: int = 100
+    ask_global_per_day: int = 1000  # caps Claude spending and compute however many IPs a bot uses
+    retrieve_per_ip_per_minute: int = 30
+    retrieve_global_per_day: int = 5000
 
     # Chunking (by structure; these only cap the size)
     chunk_max_chars: int = 1500  # ~350 tokens, well under the 512-token model limits

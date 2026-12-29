@@ -1,6 +1,9 @@
 name: Deploy backend
 
-# Runs after CI passes on main, so a broken build never reaches the live server.
+# Builds the backend image and deploys it to Cloud Run, only after CI passes on main.
+# Google access uses Workload Identity Federation: GitHub proves "this is Aayush0003/football-rag
+# on main" and gets a short-lived token. No Google key is stored in GitHub.
+# Setup (once): bash deploy/gcp/setup.sh in Cloud Shell, then add the repo variables it prints.
 on:
   workflow_run:
     workflows: [CI]
@@ -12,34 +15,98 @@ concurrency:
   group: deploy-backend
   cancel-in-progress: false
 
+permissions:
+  contents: read
+  id-token: write # lets the job ask GitHub for the identity token Google checks
+
 jobs:
-  hf-space:
-    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
+  cloud-run:
+    if: >-
+      vars.GCP_PROJECT != '' &&
+      (github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success')
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 20
+    env:
+      SERVICE: football-rag-api
+      REGION: ${{ vars.GCP_REGION }}
+      IMAGE: ${{ vars.GCP_REGION }}-docker.pkg.dev/${{ vars.GCP_PROJECT }}/football-rag/api:${{ github.event.workflow_run.head_sha || github.sha }}
     steps:
       - uses: actions/checkout@v4
         with:
           ref: ${{ github.event.workflow_run.head_sha || github.sha }}
 
-      - name: Collect the files the Space needs
-        run: |
-          mkdir space
-          cp -r backend/Dockerfile backend/.dockerignore backend/pyproject.toml backend/uv.lock backend/app space/
-          cp deploy/hf-space/README.md space/README.md
-          find space -name __pycache__ -prune -exec rm -rf {} +
+      - uses: google-github-actions/auth@v2
+        with:
+          project_id: ${{ vars.GCP_PROJECT }}
+          workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
+          service_account: ${{ vars.GCP_DEPLOY_SA }}
 
-      - uses: astral-sh/setup-uv@v6
+      - uses: google-github-actions/setup-gcloud@v2
 
-      - name: Upload to the Hugging Face Space
+      - name: Let Docker push to Artifact Registry
+        run: gcloud auth configure-docker "$REGION-docker.pkg.dev" --quiet
+
+      - uses: docker/setup-buildx-action@v3
+
+      - name: Build and push the image
+        uses: docker/build-push-action@v6
+        with:
+          context: backend
+          push: true
+          tags: ${{ env.IMAGE }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Write the server settings
         env:
-          HF_TOKEN: ${{ secrets.HF_TOKEN }}
-          HF_SPACE: ${{ vars.HF_SPACE }}
-          SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
+          CORS_ORIGINS: ${{ vars.CORS_ORIGINS || '["http://localhost:5173"]' }}
         run: |
-          if [ -z "$HF_TOKEN" ] || [ -z "$HF_SPACE" ]; then
-            echo "::notice::HF_TOKEN secret or HF_SPACE variable not set yet; skipping deploy."
-            exit 0
+          python3 - <<'PY'
+          import json, os
+          settings = {
+              "ENABLE_DOCS": "false",          # no /docs on the public server
+              "TRUSTED_PROXY_HOPS": "1",       # Google's front end adds the caller's IP
+              "CORS_ORIGINS": os.environ["CORS_ORIGINS"],
+              "RETRIEVAL_MODE": "hybrid_rerank",
+          }
+          json.loads(settings["CORS_ORIGINS"])  # fail early if the variable isn't a JSON list
+          with open("env.yaml", "w") as f:
+              for k, v in settings.items():
+                  f.write(f"{k}: {json.dumps(v)}\n")
+          PY
+
+      # Caps: one instance at most (so cost has a ceiling), 1 CPU, 1 GiB, 2-minute requests.
+      - name: Deploy to Cloud Run
+        env:
+          ANTHROPIC_ENABLED: ${{ vars.ANTHROPIC_ENABLED }}
+        run: |
+          SECRETS="QDRANT_URL=qdrant-url:latest,QDRANT_API_KEY=qdrant-api-key:latest"
+          if [ "$ANTHROPIC_ENABLED" = "true" ]; then
+            SECRETS="$SECRETS,ANTHROPIC_API_KEY=anthropic-api-key:latest"
           fi
-          uvx --from huggingface_hub hf upload "$HF_SPACE" space . \
-            --repo-type space --delete "app/**" --commit-message "Deploy ${SHA::7} from GitHub"
+          gcloud run deploy "$SERVICE" --image="$IMAGE" --region="$REGION" \
+            --service-account="${{ vars.GCP_RUNTIME_SA }}" \
+            --max-instances=1 --min-instances=0 --concurrency=4 \
+            --cpu=1 --memory=1Gi --timeout=120 --cpu-boost \
+            --env-vars-file=env.yaml --set-secrets="$SECRETS" --quiet
+
+      - name: Check the live server
+        run: |
+          URL=$(gcloud run services describe "$SERVICE" --region="$REGION" --format='value(status.url)')
+          echo "Service URL: $URL"
+          python3 - "$URL" <<'PY'
+          import sys, time, urllib.request, urllib.error
+          url = sys.argv[1] + "/health"
+          for attempt in range(20):
+              try:
+                  with urllib.request.urlopen(url, timeout=30) as r:
+                      print(r.status, r.read().decode()); sys.exit(0)
+              except urllib.error.HTTPError as e:
+                  if e.code == 403:
+                      sys.exit("403: the API is private (kill switch or 'setup.sh close'). Run 'setup.sh open' to reopen.")
+                  print("not ready:", e.code)
+              except Exception as e:
+                  print("not ready:", e)
+              time.sleep(6)
+          sys.exit("the server did not answer /health")
+          PY

@@ -13,8 +13,10 @@ from tests.test_generation import HITS, FakeLLM, FakeRetriever, make_answerer
 
 @pytest.fixture
 def client():
+    deps.get_limiter.cache_clear()  # fresh request limits for every test
     yield TestClient(app)
     app.dependency_overrides.clear()
+    deps.get_limiter.cache_clear()
 
 
 def use_answerer(answerer):

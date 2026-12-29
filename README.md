@@ -8,7 +8,7 @@ embeddings, fused with RRF in Qdrant), reorders the results with a **cross-encod
 Built as a measured system rather than a demo: a 68-question hand-written benchmark compares every
 retrieval mode, CI fails if retrieval quality drops, and the misses are written up below.
 
-**Live demo:** coming soon (backend on Hugging Face Spaces, page on Netlify).
+**Live demo:** coming soon (backend on Google Cloud Run, page on Netlify).
 
 **Headline result** (62 answerable questions): hybrid search + reranking puts the right rule **first
 74.2%** of the time vs **62.9%** for dense-only and **45.2%** for keyword-only; MRR 0.80 vs 0.73 and 0.57.
@@ -143,17 +143,17 @@ idle), it says so.
 
 ## Deploy
 
-The backend runs as a Docker image (models included) on a free **Hugging Face Space**; the page is a static
-site on **Netlify**. Render's free tier was the first plan, but its 512 MB is below what the app needs
-(~390 MB at rest, ~540 MB while reranking).
+The backend runs as a Docker image (models included) on **Google Cloud Run**; the page is a static
+site on **Netlify**. Cloud Run scales to zero, so an idle demo costs nothing, and its free monthly
+allowance covers far more traffic than a portfolio demo gets.
 
-- `backend/Dockerfile` builds the image. CI builds it and starts it on every push.
-- `.github/workflows/deploy-backend.yml` copies the backend to the Space after CI passes on `main`.
-  It needs the repo secret `HF_TOKEN` (a Hugging Face token with write access) and the repo variable
-  `HF_SPACE` (e.g. `your-name/football-rag-api`); until both exist it skips.
-- In the Space settings, add the secrets `QDRANT_URL`, `QDRANT_API_KEY` (and `ANTHROPIC_API_KEY` for
-  written answers), and the variable `CORS_ORIGINS` = `["https://<your-site>.netlify.app"]`.
-- `netlify.toml` builds `frontend/`. In Netlify, set `VITE_API_URL` = `https://<user>-<space>.hf.space`.
+- `backend/Dockerfile` builds the image; CI builds and starts it on every push.
+- `deploy/gcp/setup.sh` sets up Google Cloud once (see [deploy/gcp/README.md](deploy/gcp/README.md)):
+  secrets, least-privilege identities, keyless GitHub deploys, a one-instance cap, budget alerts and a
+  kill switch that makes the API private if the monthly budget is reached.
+- `.github/workflows/deploy-backend.yml` deploys after CI passes on `main`.
+- `netlify.toml` builds `frontend/` with strict security headers. In Netlify, set `VITE_API_URL` to
+  the Cloud Run URL; then set the GitHub variable `CORS_ORIGINS` to `["https://<site>.netlify.app"]`.
 
 ## Tests and lint
 
@@ -182,7 +182,8 @@ npm run build             # type check + production build
 - [ ] Answer eval with the `none` baseline and a Haiku judge (needs an Anthropic key)
 - [x] Frontend (React + Vite): answer, citations, sources with scores, IFAB attribution
 - [x] Docker image (models baked in), checked in CI
-- [ ] Deployment (Hugging Face Space + Netlify)
+- [x] Security: request limits, security headers, strict CORS, dependency scanning, least-privilege cloud setup
+- [ ] Deployment (Google Cloud Run + Netlify)
 
 ## Data and licence
 
