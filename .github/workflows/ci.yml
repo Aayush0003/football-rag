@@ -41,13 +41,13 @@ jobs:
 
       # The IFAB PDF is not committed (it is IFAB's document); download it once and cache it.
       - name: Cache Laws of the Game PDF
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: backend/data/raw
           key: ifab-laws-2026-27-en-v1
 
       - name: Cache embedding and reranker models
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: backend/.fastembed_cache
           key: fastembed-${{ hashFiles('backend/app/config.py') }}
