@@ -1,7 +1,7 @@
 # Backend image: FastAPI + the three small ONNX models, baked in so the server never
 # downloads them at startup. Listens on $PORT (Cloud Run sets 8080), 7860 if unset;
 # runs as a non-root user.
-FROM python:3.12-slim
+FROM python:3.15-slim
 
 COPY --from=ghcr.io/astral-sh/uv:0.13 /uv /usr/local/bin/uv
 
